@@ -1,0 +1,966 @@
++<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ContoChiaro — Tracker Spese, Entrate & Carta di Credito</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              blue: '#2563eb',
+              green: '#059669',
+              amber: '#d97706',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Scrollbar sottile per tabelle e modali */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col">
+  <!-- Header superiore -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 via-emerald-600 to-amber-500 flex items-center justify-center text-white shadow-sm">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900">ContoChiaro</h1>
+          <p class="text-xs text-slate-500">Carta di Credito &amp; Contanti in tempo reale</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btnDemoCC" type="button" class="px-3 py-2 text-xs sm:text-sm font-medium rounded-xl bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 transition flex items-center gap-1.5">
+          <span>+ Demo Carta</span>
+        </button>
+        <label class="px-3 py-2 text-xs sm:text-sm font-medium rounded-xl bg-white text-slate-700 hover:bg-slate-100 border border-slate-300 transition cursor-pointer flex items-center gap-1.5">
+          <span>Importa CSV</span>
+          <input id="csvInput" type="file" accept=".csv,text/csv" class="hidden" />
+        </label>
+        <button id="btnExportCSV" type="button" class="px-3 py-2 text-xs sm:text-sm font-medium rounded-xl bg-white text-slate-700 hover:bg-slate-100 border border-slate-300 transition">
+          Esporta CSV
+        </button>
+        <button id="btnResetDemo" type="button" class="px-3 py-2 text-xs sm:text-sm font-medium rounded-xl bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200 transition">
+          Ripristina Demo
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Banner privacy / localStorage -->
+  <div class="bg-blue-50/80 border-b border-blue-100">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-blue-900">
+      <div class="flex items-center gap-2">
+        <span class="inline-block w-2 h-2 rounded-full bg-emerald-500"></span>
+        <span><strong>Privacy locale:</strong> tutti i dati, il plafond e le transazioni restano salvati esclusivamente nel <code>localStorage</code> di questo browser.</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="text-blue-700 font-medium">Plafond CC:</span>
+        <button id="btnEditPlafond" type="button" class="underline font-semibold hover:text-blue-600">
+          <span id="plafondDisplay">2.500,00 €</span> (modifica)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast / Messaggio di feedback -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <!-- KPI Dashboard -->
+    <section aria-label="Indicatori principali" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
+      <!-- Saldo Totale -->
+      <div class="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Saldo Totale</span>
+          <span class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center text-sm font-bold">€</span>
+        </div>
+        <div id="kpiSaldo" class="mt-2 text-2xl font-bold text-slate-900 tabular-nums">0,00 €</div>
+        <p id="kpiSaldoSub" class="mt-1 text-xs text-slate-500">Netto complessivo</p>
+      </div>
+
+      <!-- Entrate Mensili -->
+      <div class="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Entrate Mensili</span>
+          <span class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center text-sm font-bold">↗</span>
+        </div>
+        <div id="kpiEntrate" class="mt-2 text-2xl font-bold text-emerald-600 tabular-nums">0,00 €</div>
+        <p id="kpiMeseLabel" class="mt-1 text-xs text-slate-500">Mese selezionato</p>
+      </div>
+
+      <!-- Spese Mensili -->
+      <div class="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Spese Mensili</span>
+          <span class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center text-sm font-bold">↘</span>
+        </div>
+        <div id="kpiSpese" class="mt-2 text-2xl font-bold text-slate-900 tabular-nums">0,00 €</div>
+        <p class="mt-1 text-xs text-slate-500">Carta + Contanti</p>
+      </div>
+
+      <!-- Spese Carta di Credito + Plafond -->
+      <div class="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Spese Carta Credito</span>
+          <span class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center text-xs font-bold">CC</span>
+        </div>
+        <div id="kpiCC" class="mt-2 text-2xl font-bold text-blue-700 tabular-nums">0,00 €</div>
+        <div class="mt-2">
+          <div class="flex justify-between text-[11px] text-slate-500 mb-1">
+            <span id="kpiCCPercent">0% plafond</span>
+            <span id="kpiCCResiduo">Residuo: 0 €</span>
+          </div>
+          <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+            <div id="kpiCCBar" class="h-full bg-blue-600 rounded-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Contanti Disponibili -->
+      <div class="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Contanti Disponibili</span>
+          <span class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center text-xs font-bold">CASH</span>
+        </div>
+        <div id="kpiCash" class="mt-2 text-2xl font-bold text-emerald-700 tabular-nums">0,00 €</div>
+        <p class="mt-1 text-xs text-slate-500">Entrate - Spese in contanti</p>
+      </div>
+    </section>
+
+    <!-- Griglia principale: Form inserimento rapido + Grafici -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Modulo inserimento rapido -->
+      <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200/90 p-5 shadow-sm h-fit">
+        <div class="flex items-center justify-between mb-4">
+          <h2 id="formTitle" class="text-base font-bold text-slate-900">Nuova Transazione</h2>
+          <button id="btnCancelEdit" type="button" class="hidden text-xs font-medium text-slate-500 hover:text-slate-800 underline">
+            Annulla modifica
+          </button>
+        </div>
+
+        <form id="txForm" class="space-y-3.5" novalidate>
+          <input type="hidden" id="editId" value="" />
+
+          <!-- Tipo -->
+          <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
+            <button type="button" data-type="expense" class="type-btn py-2 text-sm font-semibold rounded-lg bg-white text-slate-900 shadow-sm transition">
+              Spesa
+            </button>
+            <button type="button" data-type="income" class="type-btn py-2 text-sm font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
+              Entrata
+            </button>
+            <input type="hidden" id="txType" value="expense" />
+          </div>
+
+          <!-- Metodo -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Metodo di pagamento</label>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" data-method="card" class="method-btn py-2 px-3 text-xs sm:text-sm font-medium rounded-xl border-2 border-blue-600 bg-blue-50 text-blue-800 transition">
+                Carta di Credito
+              </button>
+              <button type="button" data-method="cash" class="method-btn py-2 px-3 text-xs sm:text-sm font-medium rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition">
+                Contanti
+              </button>
+              <input type="hidden" id="txMethod" value="card" />
+            </div>
+          </div>
+
+          <!-- Importo & Data -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="txAmount" class="block text-xs font-semibold text-slate-600 mb-1">Importo (EUR)</label>
+              <input id="txAmount" type="number" step="0.01" min="0.01" placeholder="0,00" required
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 tabular-nums" />
+            </div>
+            <div>
+              <label for="txDate" class="block text-xs font-semibold text-slate-600 mb-1">Data</label>
+              <input id="txDate" type="date" required
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
+            </div>
+          </div>
+
+          <!-- Categoria -->
+          <div>
+            <label for="txCategory" class="block text-xs font-semibold text-slate-600 mb-1">Categoria</label>
+            <select id="txCategory" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="Alimentari">Alimentari</option>
+              <option value="Casa">Casa</option>
+              <option value="Trasporti">Trasporti</option>
+              <option value="Ristoranti">Ristoranti</option>
+              <option value="Stipendio">Stipendio</option>
+              <option value="Tempo Libero">Tempo Libero</option>
+              <option value="Salute">Salute</option>
+              <option value="Altro">Altro</option>
+            </select>
+          </div>
+
+          <!-- Descrizione -->
+          <div>
+            <label for="txNote" class="block text-xs font-semibold text-slate-600 mb-1">Descrizione / Nota</label>
+            <input id="txNote" type="text" maxlength="120" placeholder="Es. Supermercato, caffè al bar, bonifico..."
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
+          </div>
+
+          <button id="btnSubmitTx" type="submit" class="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-semibold text-sm shadow-sm transition">
+            Salva Transazione
+          </button>
+        </form>
+      </div>
+
+      <!-- Visualizzazioni grafiche SVG -->
+      <div class="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-6">
+        <!-- Grafico 1: Entrate vs Spese ultimi 6 mesi -->
+        <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-sm flex flex-col">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Entrate vs Spese</h2>
+              <p class="text-xs text-slate-500">Confronto mensile (ultimi 6 mesi)</p>
+            </div>
+            <div class="flex items-center gap-3 text-xs font-medium">
+              <span class="flex items-center gap-1 text-emerald-700"><i class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></i>Entrate</span>
+              <span class="flex items-center gap-1 text-amber-700"><i class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></i>Spese</span>
+            </div>
+          </div>
+          <div id="chartTrendWrap" class="flex-1 min-h-[230px] flex items-center justify-center"></div>
+        </div>
+
+        <!-- Grafico 2: Spese per Categoria o Metodo -->
+        <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-sm flex flex-col">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 id="breakdownTitle" class="text-base font-bold text-slate-900">Spese per Categoria</h2>
+              <p class="text-xs text-slate-500">Mese selezionato</p>
+            </div>
+            <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs">
+              <button id="btnBreakCat" type="button" class="px-2.5 py-1 rounded-md font-medium bg-white text-slate-900 shadow-sm">Categorie</button>
+              <button id="btnBreakMethod" type="button" class="px-2.5 py-1 rounded-md font-medium text-slate-600">Metodi</button>
+            </div>
+          </div>
+          <div id="chartBreakdownWrap" class="flex-1 min-h-[230px] flex items-center justify-center"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Filtri & Lista Transazioni -->
+    <section class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-sm space-y-4">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Registro Transazioni</h2>
+          <p id="txCountLabel" class="text-xs text-slate-500">0 movimenti trovati</p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 w-full lg:w-auto">
+          <input id="filterMonth" type="month"
+            class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+
+          <select id="filterMethod" class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="all">Tutti i metodi</option>
+            <option value="card">Carta di Credito</option>
+            <option value="cash">Contanti</option>
+          </select>
+
+          <select id="filterType" class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="all">Tutti i tipi</option>
+            <option value="income">Entrate</option>
+            <option value="expense">Spese</option>
+          </select>
+
+          <select id="filterCategory" class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="all">Tutte le categorie</option>
+            <option value="Alimentari">Alimentari</option>
+            <option value="Casa">Casa</option>
+            <option value="Trasporti">Trasporti</option>
+            <option value="Ristoranti">Ristoranti</option>
+            <option value="Stipendio">Stipendio</option>
+            <option value="Tempo Libero">Tempo Libero</option>
+            <option value="Salute">Salute</option>
+            <option value="Altro">Altro</option>
+          </select>
+
+          <input id="filterSearch" type="search" placeholder="Cerca descrizione..."
+            class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+      </div>
+
+      <!-- Tabella responsive -->
+      <div class="overflow-x-auto rounded-xl border border-slate-200">
+        <table class="w-full text-left border-collapse text-sm">
+          <thead class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200">
+            <tr>
+              <th class="py-3 px-4 font-semibold">Data</th>
+              <th class="py-3 px-4 font-semibold">Descrizione</th>
+              <th class="py-3 px-4 font-semibold">Categoria</th>
+              <th class="py-3 px-4 font-semibold">Metodo</th>
+              <th class="py-3 px-4 font-semibold text-right">Importo</th>
+              <th class="py-3 px-4 font-semibold text-right">Azioni</th>
+            </tr>
+          </thead>
+          <tbody id="txTableBody" class="divide-y divide-slate-100 bg-white"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modale modifica plafond -->
+  <div id="plafondModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-sm w-full p-5 space-y-4">
+      <h3 class="text-base font-bold text-slate-900">Plafond Mensile Carta di Credito</h3>
+      <p class="text-xs text-slate-500">Imposta il limite massimo di spesa mensile per monitorare l'utilizzo in tempo reale.</p>
+      <div>
+        <label for="plafondInput" class="block text-xs font-semibold text-slate-600 mb-1">Importo (EUR)</label>
+        <input id="plafondInput" type="number" step="50" min="100"
+          class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 tabular-nums" />
+      </div>
+      <div class="flex justify-end gap-2">
+        <button id="btnCancelPlafond" type="button" class="px-4 py-2 text-sm font-medium rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50">Annulla</button>
+        <button id="btnSavePlafond" type="button" class="px-4 py-2 text-sm font-semibold rounded-xl bg-blue-600 text-white hover:bg-blue-700">Salva</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY_TX = 'contochiaro_tx_v1';
+      const STORAGE_KEY_PLAFOND = 'contochiaro_plafond_v1';
+      const CATEGORIES = ['Alimentari', 'Casa', 'Trasporti', 'Ristoranti', 'Stipendio', 'Tempo Libero', 'Salute', 'Altro'];
+
+      let transactions = [];
+      let plafond = 2500;
+      let breakdownMode = 'category'; // 'category' | 'method'
+
+      // Helper formattazione valuta EUR
+      const eurFmt = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
+
+      function formatEUR(val) {
+        return eurFmt.format(Number(val) || 0);
+      }
+
+      function todayISO() {
+        const d = new Date();
+        return d.toISOString().slice(0, 10);
+      }
+
+      function currentMonthISO() {
+        return new Date().toISOString().slice(0, 7);
+      }
+
+      function uid() {
+        return 'tx_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+      }
+
+      function showToast(message, tone = 'info') {
+        const container = document.getElementById('toastContainer');
+        const colors = {
+          info: 'bg-slate-900 text-white',
+          success: 'bg-emerald-600 text-white',
+          warn: 'bg-amber-600 text-white',
+          error: 'bg-rose-600 text-white'
+        };
+        const el = document.createElement('div');
+        el.className = `px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium shadow-lg transition-all ${colors[tone] || colors.info}`;
+        el.textContent = message;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transform = 'translateY(6px)';
+          setTimeout(() => el.remove(), 250);
+        }, 2800);
+      }
+
+      function getSampleData() {
+        const now = new Date();
+        const ym = (offsetMonths) => {
+          const d = new Date(now.getFullYear(), now.getMonth() + offsetMonths, 1);
+          return d.toISOString().slice(0, 7);
+        };
+        const m0 = ym(0);
+        const m1 = ym(-1);
+        const m2 = ym(-2);
+
+        return [
+          { id: uid(), date: `${m0}-01`, type: 'income', method: 'card', category: 'Stipendio', amount: 2250, note: 'Accredito stipendio mensile' },
+          { id: uid(), date: `${m0}-03`, type: 'expense', method: 'card', category: 'Casa', amount: 680, note: 'Affitto / mutuo' },
+          { id: uid(), date: `${m0}-06`, type: 'expense', method: 'card', category: 'Alimentari', amount: 164.5, note: 'Spesa supermercato' },
+          { id: uid(), date: `${m0}-10`, type: 'expense', method: 'cash', category: 'Ristoranti', amount: 28, note: 'Pranzo veloce in contanti' },
+          { id: uid(), date: `${m0}-12`, type: 'expense', method: 'card', category: 'Trasporti', amount: 75, note: 'Rifornimento carburante' },
+          { id: uid(), date: `${m0}-15`, type: 'income', method: 'cash', category: 'Altro', amount: 120, note: 'Vendita oggetto usato' },
+          { id: uid(), date: `${m0}-18`, type: 'expense', method: 'cash', category: 'Alimentari', amount: 34.2, note: 'Frutta e verdura al mercato' },
+          { id: uid(), date: `${m0}-20`, type: 'expense', method: 'card', category: 'Tempo Libero', amount: 59.9, note: 'Abbonamenti & cinema' },
+          { id: uid(), date: `${m1}-01`, type: 'income', method: 'card', category: 'Stipendio', amount: 2250, note: 'Stipendio mese scorso' },
+          { id: uid(), date: `${m1}-05`, type: 'expense', method: 'card', category: 'Casa', amount: 710, note: 'Rata + utenze' },
+          { id: uid(), date: `${m1}-14`, type: 'expense', method: 'cash', category: 'Salute', amount: 45, note: 'Farmacia' },
+          { id: uid(), date: `${m2}-01`, type: 'income', method: 'card', category: 'Stipendio', amount: 2200, note: 'Stipendio' },
+          { id: uid(), date: `${m2}-11`, type: 'expense', method: 'card', category: 'Alimentari', amount: 390, note: 'Spesa mensile' }
+        ];
+      }
+
+      function loadState() {
+        try {
+          const savedPlafond = parseFloat(localStorage.getItem(STORAGE_KEY_PLAFOND));
+          plafond = Number.isFinite(savedPlafond) && savedPlafond > 0 ? savedPlafond : 2500;
+
+          const rawTx = localStorage.getItem(STORAGE_KEY_TX);
+          if (rawTx) {
+            const parsed = JSON.parse(rawTx);
+            transactions = Array.isArray(parsed) ? parsed : [];
+          } else {
+            transactions = getSampleData();
+            saveState();
+          }
+        } catch (err) {
+          console.error('Errore caricamento localStorage:', err);
+          transactions = getSampleData();
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY_TX, JSON.stringify(transactions));
+          localStorage.setItem(STORAGE_KEY_PLAFOND, String(plafond));
+        } catch (err) {
+          showToast('Impossibile salvare in localStorage', 'error');
+        }
+      }
+
+      function getFilteredTransactions() {
+        const month = document.getElementById('filterMonth').value;
+        const method = document.getElementById('filterMethod').value;
+        const type = document.getElementById('filterType').value;
+        const category = document.getElementById('filterCategory').value;
+        const search = document.getElementById('filterSearch').value.trim().toLowerCase();
+
+        return transactions
+          .filter(t => {
+            if (month && !t.date.startsWith(month)) return false;
+            if (method !== 'all' && t.method !== method) return false;
+            if (type !== 'all' && t.type !== type) return false;
+            if (category !== 'all' && t.category !== category) return false;
+            if (search && !(t.note || '').toLowerCase().includes(search) && !t.category.toLowerCase().includes(search)) return false;
+            return true;
+          })
+          .sort((a, b) => b.date.localeCompare(a.date));
+      }
+
+      function updateKPIs() {
+        const selectedMonth = document.getElementById('filterMonth').value || currentMonthISO();
+
+        // Saldo totale globale
+        let totalIncome = 0;
+        let totalExpense = 0;
+        let cashBalance = 0;
+
+        // Metriche mese selezionato
+        let monthIncome = 0;
+        let monthExpense = 0;
+        let monthCCExpense = 0;
+
+        for (const t of transactions) {
+          const amt = Number(t.amount) || 0;
+          if (t.type === 'income') {
+            totalIncome += amt;
+            if (t.method === 'cash') cashBalance += amt;
+            if (t.date.startsWith(selectedMonth)) monthIncome += amt;
+          } else {
+            totalExpense += amt;
+            if (t.method === 'cash') cashBalance -= amt;
+            if (t.date.startsWith(selectedMonth)) {
+              monthExpense += amt;
+              if (t.method === 'card') monthCCExpense += amt;
+            }
+          }
+        }
+
+        const saldo = totalIncome - totalExpense;
+        const usagePct = plafond > 0 ? Math.min(100, (monthCCExpense / plafond) * 100) : 0;
+        const residuo = Math.max(0, plafond - monthCCExpense);
+
+        document.getElementById('plafondDisplay').textContent = formatEUR(plafond);
+        document.getElementById('kpiSaldo').textContent = formatEUR(saldo);
+        document.getElementById('kpiSaldo').className = `mt-2 text-2xl font-bold tabular-nums ${saldo >= 0 ? 'text-slate-900' : 'text-rose-600'}`;
+        document.getElementById('kpiEntrate').textContent = formatEUR(monthIncome);
+        document.getElementById('kpiSpese').textContent = formatEUR(monthExpense);
+        document.getElementById('kpiCC').textContent = formatEUR(monthCCExpense);
+        document.getElementById('kpiCCPercent').textContent = `${usagePct.toFixed(0)}% plafond`;
+        document.getElementById('kpiCCResiduo').textContent = `Residuo: ${formatEUR(residuo)}`;
+        document.getElementById('kpiCash').textContent = formatEUR(cashBalance);
+        document.getElementById('kpiCash').className = `mt-2 text-2xl font-bold tabular-nums ${cashBalance >= 0 ? 'text-emerald-700' : 'text-rose-600'}`;
+
+        const bar = document.getElementById('kpiCCBar');
+        bar.style.width = `${usagePct}%`;
+        bar.className = `h-full rounded-full transition-all duration-300 ${
+          usagePct >= 90 ? 'bg-rose-600' : usagePct >= 70 ? 'bg-amber-500' : 'bg-blue-600'
+        }`;
+
+        document.getElementById('kpiMeseLabel').textContent = `Mese ${selectedMonth}`;
+      }
+
+      function renderTable() {
+        const filtered = getFilteredTransactions();
+        const tbody = document.getElementById('txTableBody');
+        document.getElementById('txCountLabel').textContent = `${filtered.length} ${filtered.length === 1 ? 'movimento trovato' : 'movimenti trovati'}`;
+
+        if (filtered.length === 0) {
+          tbody.innerHTML = `
+            <tr>
+              <td colspan="6" class="py-10 px-4 text-center text-slate-400 text-sm">
+                Nessuna transazione corrisponde ai filtri selezionati.
+              </td>
+            </tr>`;
+          return;
+        }
+
+        tbody.innerHTML = filtered.map(t => {
+          const isIncome = t.type === 'income';
+          const methodBadge = t.method === 'card'
+            ? '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">Carta</span>'
+            : '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">Contanti</span>';
+
+          const amountCls = isIncome ? 'text-emerald-600 font-semibold' : 'text-slate-900 font-semibold';
+          const sign = isIncome ? '+' : '-';
+
+          return `
+            <tr class="hover:bg-slate-50/80 transition">
+              <td class="py-3 px-4 whitespace-nowrap text-xs sm:text-sm text-slate-600 tabular-nums">${escapeHTML(t.date)}</td>
+              <td class="py-3 px-4 text-slate-900 font-medium">${escapeHTML(t.note || '—')}</td>
+              <td class="py-3 px-4 whitespace-nowrap">
+                <span class="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-medium">${escapeHTML(t.category)}</span>
+              </td>
+              <td class="py-3 px-4 whitespace-nowrap">${methodBadge}</td>
+              <td class="py-3 px-4 whitespace-nowrap text-right tabular-nums ${amountCls}">${sign}${formatEUR(t.amount)}</td>
+              <td class="py-3 px-4 whitespace-nowrap text-right">
+                <div class="inline-flex items-center gap-1.5">
+                  <button type="button" onclick="window.__editTx('${t.id}')" class="px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100">Modifica</button>
+                  <button type="button" onclick="window.__deleteTx('${t.id}')" class="px-2.5 py-1 text-xs font-medium rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50">Elimina</button>
+                </div>
+              </td>
+            </tr>`;
+        }).join('');
+      }
+
+      function escapeHTML(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function renderCharts() {
+        renderTrendChart();
+        renderBreakdownChart();
+      }
+
+      function renderTrendChart() {
+        const wrap = document.getElementById('chartTrendWrap');
+        const now = new Date();
+        const months = [];
+        for (let i = 5; i >= 0; i--) {
+          const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+          months.push(d.toISOString().slice(0, 7));
+        }
+
+        const series = months.map(m => {
+          let inc = 0, exp = 0;
+          for (const t of transactions) {
+            if (!t.date.startsWith(m)) continue;
+            if (t.type === 'income') inc += Number(t.amount) || 0;
+            else exp += Number(t.amount) || 0;
+          }
+          return { month: m, inc, exp };
+        });
+
+        const maxVal = Math.max(100, ...series.flatMap(s => [s.inc, s.exp]));
+        const w = 460, h = 210, padL = 12, padR = 12, padT = 16, padB = 34;
+        const chartW = w - padL - padR;
+        const chartH = h - padT - padB;
+        const step = chartW / series.length;
+        const barW = Math.min(18, step * 0.28);
+
+        const bars = series.map((s, idx) => {
+          const xBase = padL + idx * step + step * 0.5;
+          const incH = (s.inc / maxVal) * chartH;
+          const expH = (s.exp / maxVal) * chartH;
+          const incY = padT + chartH - incH;
+          const expY = padT + chartH - expH;
+          const label = s.month.slice(5);
+          return `
+            <g>
+              <rect x="${xBase - barW - 2}" y="${incY}" width="${barW}" height="${incH}" rx="4" fill="#10b981">
+                <title>${s.month} Entrate: ${formatEUR(s.inc)}</title>
+              </rect>
+              <rect x="${xBase + 2}" y="${expY}" width="${barW}" height="${expH}" rx="4" fill="#f59e0b">
+                <title>${s.month} Spese: ${formatEUR(s.exp)}</title>
+              </rect>
+              <text x="${xBase}" y="${h - 10}" text-anchor="middle" font-size="11" fill="#64748b">${label}</text>
+            </g>
+          `;
+        }).join('');
+
+        wrap.innerHTML = `
+          <svg viewBox="0 0 ${w} ${h}" class="w-full h-auto">
+            <line x1="${padL}" y1="${padT + chartH}" x2="${w - padR}" y2="${padT + chartH}" stroke="#e2e8f0" stroke-width="1.5" />
+            ${bars}
+          </svg>
+        `;
+      }
+
+      function renderBreakdownChart() {
+        const wrap = document.getElementById('chartBreakdownWrap');
+        const selectedMonth = document.getElementById('filterMonth').value || currentMonthISO();
+        const expenses = transactions.filter(t => t.type === 'expense' && t.date.startsWith(selectedMonth));
+
+        const map = new Map();
+        for (const t of expenses) {
+          const key = breakdownMode === 'category'
+            ? t.category
+            : (t.method === 'card' ? 'Carta di Credito' : 'Contanti');
+          map.set(key, (map.get(key) || 0) + (Number(t.amount) || 0));
+        }
+
+        const entries = Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
+        const total = entries.reduce((acc, [, v]) => acc + v, 0);
+
+        document.getElementById('breakdownTitle').textContent =
+          breakdownMode === 'category' ? 'Spese per Categoria' : 'Spese per Metodo';
+
+        if (total <= 0) {
+          wrap.innerHTML = `<p class="text-xs text-slate-400">Nessuna spesa registrata nel mese ${selectedMonth}.</p>`;
+          return;
+        }
+
+        const palette = ['#2563eb', '#059669', '#d97706', '#7c3aed', '#db2777', '#0891b2', '#65a30d', '#475569'];
+        const r = 56, cx = 74, cy = 78, circ = 2 * Math.PI * r;
+        let offset = 0;
+
+        const segments = entries.map(([label, val], idx) => {
+          const pct = val / total;
+          const dash = pct * circ;
+          const color = palette[idx % palette.length];
+          const seg = `
+            <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${color}" stroke-width="18"
+              stroke-dasharray="${dash} ${circ - dash}" stroke-dashoffset="${-offset}"
+              transform="rotate(-90 ${cx} ${cy})">
+              <title>${label}: ${formatEUR(val)} (${(pct * 100).toFixed(0)}%)</title>
+            </circle>
+          `;
+          offset += dash;
+          return { seg, label, val, pct, color };
+        });
+
+        const legend = segments.slice(0, 5).map(s => `
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <span class="flex items-center gap-1.5 text-slate-700 truncate">
+              <i class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${s.color}"></i>
+              <span class="truncate">${escapeHTML(s.label)}</span>
+            </span>
+            <span class="font-semibold text-slate-900 tabular-nums">${(s.pct * 100).toFixed(0)}%</span>
+          </div>
+        `).join('');
+
+        wrap.innerHTML = `
+          <div class="w-full flex flex-col sm:flex-row items-center gap-4">
+            <svg viewBox="0 0 150 156" class="w-36 h-36 shrink-0">
+              ${segments.map(s => s.seg).join('')}
+              <text x="${cx}" y="${cy - 2}" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">${formatEUR(total)}</text>
+              <text x="${cx}" y="${cy + 13}" text-anchor="middle" font-size="9" fill="#64748b">Totale</text>
+            </svg>
+            <div class="flex-1 w-full space-y-1.5">${legend}</div>
+          </div>
+        `;
+      }
+
+      function refreshAll() {
+        updateKPIs();
+        renderTable();
+        renderCharts();
+      }
+
+      // Selettori Tipo e Metodo nel form
+      function setFormType(type) {
+        document.getElementById('txType').value = type;
+        document.querySelectorAll('.type-btn').forEach(btn => {
+          const active = btn.dataset.type === type;
+          btn.className = active
+            ? 'type-btn py-2 text-sm font-semibold rounded-lg bg-white text-slate-900 shadow-sm transition'
+            : 'type-btn py-2 text-sm font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition';
+        });
+      }
+
+      function setFormMethod(method) {
+        document.getElementById('txMethod').value = method;
+        document.querySelectorAll('.method-btn').forEach(btn => {
+          const active = btn.dataset.method === method;
+          btn.className = active
+            ? 'method-btn py-2 px-3 text-xs sm:text-sm font-medium rounded-xl border-2 border-blue-600 bg-blue-50 text-blue-800 transition'
+            : 'method-btn py-2 px-3 text-xs sm:text-sm font-medium rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition';
+        });
+      }
+
+      function resetForm() {
+        document.getElementById('editId').value = '';
+        document.getElementById('formTitle').textContent = 'Nuova Transazione';
+        document.getElementById('btnSubmitTx').textContent = 'Salva Transazione';
+        document.getElementById('btnCancelEdit').classList.add('hidden');
+        document.getElementById('txAmount').value = '';
+        document.getElementById('txNote').value = '';
+        document.getElementById('txDate').value = todayISO();
+        setFormType('expense');
+        setFormMethod('card');
+      }
+
+      window.__editTx = function (id) {
+        const tx = transactions.find(t => t.id === id);
+        if (!tx) return;
+        document.getElementById('editId').value = tx.id;
+        document.getElementById('formTitle').textContent = 'Modifica Transazione';
+        document.getElementById('btnSubmitTx').textContent = 'Aggiorna Transazione';
+        document.getElementById('btnCancelEdit').classList.remove('hidden');
+        setFormType(tx.type);
+        setFormMethod(tx.method);
+        document.getElementById('txAmount').value = tx.amount;
+        document.getElementById('txDate').value = tx.date;
+        document.getElementById('txCategory').value = CATEGORIES.includes(tx.category) ? tx.category : 'Altro';
+        document.getElementById('txNote').value = tx.note || '';
+        document.getElementById('txForm').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      };
+
+      window.__deleteTx = function (id) {
+        transactions = transactions.filter(t => t.id !== id);
+        saveState();
+        refreshAll();
+        showToast('Transazione eliminata', 'warn');
+      };
+
+      // Import CSV semplice
+      function parseCSV(text) {
+        const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        if (lines.length < 2) return [];
+        const sep = lines[0].includes(';') ? ';' : ',';
+        const headers = lines[0].split(sep).map(h => h.trim().toLowerCase().replace(/^"|"$/g, ''));
+        const rows = [];
+
+        for (let i = 1; i < lines.length; i++) {
+          const cols = lines[i].split(sep).map(c => c.trim().replace(/^"|"$/g, ''));
+          const record = {};
+          headers.forEach((h, idx) => { record[h] = cols[idx] || ''; });
+
+          const rawAmt = (record.importo || record.amount || record.valore || '0').replace(',', '.');
+          const numAmt = parseFloat(rawAmt);
+          if (!Number.isFinite(numAmt) || numAmt === 0) continue;
+
+          const typeRaw = (record.tipo || record.type || '').toLowerCase();
+          const type = (typeRaw.includes('entrat') || typeRaw.includes('income') || numAmt > 0 && typeRaw === '') ? 'income' : 'expense';
+          const methodRaw = (record.metodo || record.method || '').toLowerCase();
+          const method = methodRaw.includes('contant') || methodRaw.includes('cash') ? 'cash' : 'card';
+          const catRaw = record.categoria || record.category || 'Altro';
+          const category = CATEGORIES.find(c => c.toLowerCase() === catRaw.toLowerCase()) || 'Altro';
+          const date = /^\d{4}-\d{2}-\d{2}$/.test(record.data || record.date || '') ? (record.data || record.date) : todayISO();
+          const note = record.descrizione || record.note || record.description || 'Importato da CSV';
+
+          rows.push({
+            id: uid(),
+            date,
+            type,
+            method,
+            category,
+            amount: Math.abs(numAmt),
+            note
+          });
+        }
+        return rows;
+      }
+
+      function exportCSV() {
+        const header = ['Data', 'Tipo', 'Metodo', 'Categoria', 'Importo', 'Descrizione'];
+        const lines = [header.join(';')];
+        for (const t of transactions) {
+          const row = [
+            t.date,
+            t.type === 'income' ? 'Entrata' : 'Spesa',
+            t.method === 'card' ? 'Carta di Credito' : 'Contanti',
+            t.category,
+            String(t.amount).replace('.', ','),
+            `"${String(t.note || '').replace(/"/g, '""')}"`
+          ];
+          lines.push(row.join(';'));
+        }
+        const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `contochiaro_${todayISO()}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Esportazione CSV completata', 'success');
+      }
+
+      // Event Listeners
+      document.addEventListener('DOMContentLoaded', () => {
+        loadState();
+        document.getElementById('txDate').value = todayISO();
+        document.getElementById('filterMonth').value = currentMonthISO();
+
+        document.querySelectorAll('.type-btn').forEach(btn => {
+          btn.addEventListener('click', () => setFormType(btn.dataset.type));
+        });
+        document.querySelectorAll('.method-btn').forEach(btn => {
+          btn.addEventListener('click', () => setFormMethod(btn.dataset.method));
+        });
+        document.getElementById('btnCancelEdit').addEventListener('click', resetForm);
+
+        document.getElementById('txForm').addEventListener('submit', e => {
+          e.preventDefault();
+          const amount = parseFloat(document.getElementById('txAmount').value);
+          const date = document.getElementById('txDate').value;
+          const type = document.getElementById('txType').value;
+          const method = document.getElementById('txMethod').value;
+          const category = document.getElementById('txCategory').value;
+          const note = document.getElementById('txNote').value.trim();
+          const editId = document.getElementById('editId').value;
+
+          if (!Number.isFinite(amount) || amount <= 0) {
+            showToast('Inserisci un importo valido maggiore di zero', 'error');
+            return;
+          }
+          if (!date) {
+            showToast('Seleziona una data valida', 'error');
+            return;
+          }
+
+          if (editId) {
+            const idx = transactions.findIndex(t => t.id === editId);
+            if (idx !== -1) {
+              transactions[idx] = { id: editId, date, type, method, category, amount, note };
+              showToast('Transazione aggiornata', 'success');
+            }
+          } else {
+            transactions.push({ id: uid(), date, type, method, category, amount, note });
+            showToast('Transazione salvata', 'success');
+          }
+
+          saveState();
+          resetForm();
+          refreshAll();
+        });
+
+        // Filtri
+        ['filterMonth', 'filterMethod', 'filterType', 'filterCategory', 'filterSearch'].forEach(id => {
+          document.getElementById(id).addEventListener('input', () => {
+            updateKPIs();
+            renderTable();
+            renderCharts();
+          });
+        });
+
+        // Breakdown toggle
+        document.getElementById('btnBreakCat').addEventListener('click', () => {
+          breakdownMode = 'category';
+          document.getElementById('btnBreakCat').className = 'px-2.5 py-1 rounded-md font-medium bg-white text-slate-900 shadow-sm';
+          document.getElementById('btnBreakMethod').className = 'px-2.5 py-1 rounded-md font-medium text-slate-600';
+          renderBreakdownChart();
+        });
+        document.getElementById('btnBreakMethod').addEventListener('click', () => {
+          breakdownMode = 'method';
+          document.getElementById('btnBreakMethod').className = 'px-2.5 py-1 rounded-md font-medium bg-white text-slate-900 shadow-sm';
+          document.getElementById('btnBreakCat').className = 'px-2.5 py-1 rounded-md font-medium text-slate-600';
+          renderBreakdownChart();
+        });
+
+        // Demo CC
+        document.getElementById('btnDemoCC').addEventListener('click', () => {
+          const m = document.getElementById('filterMonth').value || currentMonthISO();
+          const demoCC = [
+            { id: uid(), date: `${m}-21`, type: 'expense', method: 'card', category: 'Alimentari', amount: 62.4, note: 'Spesa CC (Demo)' },
+            { id: uid(), date: `${m}-22`, type: 'expense', method: 'card', category: 'Ristoranti', amount: 44.0, note: 'Cena con amici CC (Demo)' },
+            { id: uid(), date: `${m}-23`, type: 'expense', method: 'card', category: 'Trasporti', amount: 31.5, note: 'Pedaggio autostradale CC (Demo)' }
+          ];
+          transactions.push(...demoCC);
+          saveState();
+          refreshAll();
+          showToast('Aggiunte 3 transazioni demo su Carta di Credito', 'success');
+        });
+
+        // CSV Import / Export
+        document.getElementById('csvInput').addEventListener('change', async e => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const text = await file.text();
+          const imported = parseCSV(text);
+          if (imported.length === 0) {
+            showToast('Nessuna riga valida trovata nel CSV', 'warn');
+          } else {
+            transactions.push(...imported);
+            saveState();
+            refreshAll();
+            showToast(`Importate ${imported.length} transazioni`, 'success');
+          }
+          e.target.value = '';
+        });
+
+        document.getElementById('btnExportCSV').addEventListener('click', exportCSV);
+
+        // Reset Demo
+        document.getElementById('btnResetDemo').addEventListener('click', () => {
+          transactions = getSampleData();
+          saveState();
+          refreshAll();
+          showToast('Dati di esempio ripristinati', 'info');
+        });
+
+        // Plafond Modal
+        const modal = document.getElementById('plafondModal');
+        document.getElementById('btnEditPlafond').addEventListener('click', () => {
+          document.getElementById('plafondInput').value = plafond;
+          modal.classList.remove('hidden');
+          modal.classList.add('flex');
+        });
+        document.getElementById('btnCancelPlafond').addEventListener('click', () => {
+          modal.classList.add('hidden');
+          modal.classList.remove('flex');
+        });
+        document.getElementById('btnSavePlafond').addEventListener('click', () => {
+          const val = parseFloat(document.getElementById('plafondInput').value);
+          if (!Number.isFinite(val) || val < 100) {
+            showToast('Inserisci un plafond valido (min. 100 €)', 'error');
+
+            return;
+          }
+          plafond = val;
+          saveState();
+          updateKPIs();
+          modal.classList.add('hidden');
+          modal.classList.remove('flex');
+          showToast('Plafond aggiornato', 'success');
+        });
+
+        refreshAll();
+      });
+    })();
+  </script>
+</body>
+</html>
